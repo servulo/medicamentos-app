@@ -64,6 +64,12 @@ export class ApiService {
     if (medicationId) params = params.set('medicationId', medicationId);
     return this.http.get<Dose[]>(`${this.base}/doses`, { params });
   }
+  deleteDose(id: string) { return this.http.delete<void>(`${this.base}/doses/${id}`); }
+  clearDoseHistory(medicationId?: string) {
+    let params = new HttpParams();
+    if (medicationId) params = params.set('medicationId', medicationId);
+    return this.http.delete<void>(`${this.base}/doses`, { params });
+  }
   doseAction(id: string, action: 'take'|'skip'|'snooze', minutes?: 10|30|60) {
     return this.http.post<Dose>(`${this.base}/doses/${id}/${action}`, action === 'snooze' ? { minutes } : {});
   }

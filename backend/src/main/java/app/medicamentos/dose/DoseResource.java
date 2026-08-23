@@ -5,6 +5,7 @@ import app.medicamentos.medication.MedicationService;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
 import java.time.OffsetDateTime;
 import java.util.*;
 
@@ -19,6 +20,20 @@ public class DoseResource {
                            @QueryParam("from") OffsetDateTime from, @QueryParam("to") OffsetDateTime to) {
         return service.list(medicationId, status, from, to).stream().map(View::of).toList();
     }
+
+    @DELETE
+    public Response clearHistory(@QueryParam("medicationId") UUID medicationId) {
+        service.clearHistory(medicationId);
+        return Response.noContent().build();
+    }
+
+    @DELETE
+    @Path("/{id}")
+    public Response deleteOne(@PathParam("id") UUID id) {
+        service.deleteOne(id);
+        return Response.noContent().build();
+    }
+
     @POST @Path("/{id}/take")
     public View take(@PathParam("id") UUID id) { return View.of(service.take(id)); }
     @POST @Path("/{id}/skip")

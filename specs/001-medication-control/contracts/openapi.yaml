@@ -280,6 +280,53 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/Dose'
+    delete:
+      tags: [doses]
+      summary: Limpar histórico (TAKEN/SKIPPED) do usuário
+      description: |
+        Remove todas as doses TAKEN/SKIPPED do usuário autenticado.
+        Se `medicationId` for informado, limita ao medicamento.
+        PENDING nunca são removidas. Idempotente (204 mesmo se zero registros).
+        Não altera estoque nem takenCount/status das agendas.
+      operationId: clearDoseHistory
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: medicationId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+          description: Se presente, limpa só o histórico daquele medicamento
+      responses:
+        '204':
+          description: Limpeza concluída (ou nada a limpar)
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden
+
+  /doses/{doseId}:
+    delete:
+      tags: [doses]
+      summary: Hard-delete de uma dose TAKEN ou SKIPPED (histórico)
+      description: |
+        Remove permanentemente o registro do histórico e seus notification_log.
+        Não altera estoque nem takenCount/status da agenda.
+        PENDING → 409. Outro usuário / inexistente → 404.
+      operationId: deleteDose
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/doseId'
+      responses:
+        '204':
+          description: Registro removido; estoque e agendas intactos
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Dose ainda PENDING — fora do escopo do histórico
 
   /doses/{doseId}/take:
     post:

@@ -1,0 +1,94 @@
+# OpenAPI delta: exclusão do histórico de doses
+
+**Feature**: `007-delete-history`  
+**Base**: `specs/001-medication-control/contracts/openapi.yaml` (+ deltas 003–006)  
+**Breaking**: Não — adiciona `DELETE /doses/{doseId}` e `DELETE /doses`.
+
+```yaml
+openapi: 3.0.3
+info:
+  title: Medicamentos API — delta 007
+  version: 1.4.0
+paths:
+  /doses/{doseId}:
+    delete:
+      summary: Hard-delete de uma dose TAKEN ou SKIPPED (histórico)
+      description: |
+        Remove permanentemente o registro do histórico e seus notification_log.
+        Não altera estoque nem takenCount/status da agenda.
+        PENDING → 409. Outro usuário / inexistente → 404.
+      operationId: deleteDose
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: doseId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Registro removido; estoque e agendas intactos
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden (fora da whitelist)
+        '404':
+          description: Not found (outro usuário, id inexistente ou já excluído)
+        '409':
+          description: Dose ainda PENDING — fora do escopo do histórico
+
+  /doses:
+    delete:
+      summary: Limpar histórico (TAKEN/SKIPPED) do usuário
+      description: |
+        Remove todas as doses TAKEN/SKIPPED do usuário autenticado.
+        Se `medicationId` for informado, limita ao medicamento.
+        PENDING nunca são removidas. Idempotente (204 mesmo se zero registros).
+        Não altera estoque nem takenCount/status das agendas.
+      operationId: clearDoseHistory
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: medicationId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+          description: Se presente, limpa só o histórico daquele medicamento
+      responses:
+        '204':
+          description: Limpeza concluída (ou nada a limpar)
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden
+```
+
+## Behavioral notes (normative)
+
+### DELETE /doses/{doseId}
+
+1. Autenticar + whitelist (comportamento global existente).
+2. Buscar dose com `id` e `userId` do caller.
+3. Se ausente → **404**.
+4. Se `PENDING` → **409** sem mutação.
+5. Apagar `notification_log` da dose; apagar a dose; commit.
+6. Resposta **204** sem corpo.
+
+### DELETE /doses
+
+1. Filtrar doses do caller com `status IN (TAKEN, SKIPPED)`.
+2. Se `medicationId` presente, restringir a esse medicamento (não precisa
+   validar existência do medicamento se zero matches → ainda **204**).
+3. Apagar logs das doses selecionadas; apagar as doses; commit.
+4. Resposta **204**.
+
+### Não-efeitos (contrato de domínio)
+
+- `medications.stock_quantity` inalterado.
+- `treatment_schedules.taken_count` e `status` inalterados.
+- Doses `PENDING` inalteradas.
+- Outros usuários inalterados.

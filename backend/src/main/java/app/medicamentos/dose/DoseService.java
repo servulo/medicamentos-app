@@ -2,6 +2,7 @@ package app.medicamentos.dose;
 
 import app.medicamentos.auth.CurrentUser;
 import app.medicamentos.medication.*;
+import app.medicamentos.notify.NotificationLogEntity;
 import app.medicamentos.schedule.*;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -54,6 +55,37 @@ public class DoseService {
         dose.scheduledAt = dose.scheduledAt.plusMinutes(minutes);
         dose.snoozeCount++;
         return dose;
+    }
+
+    @Transactional
+    public void deleteOne(UUID id) {
+        DoseOccurrenceEntity dose = DoseOccurrenceEntity.find("id = ?1 and userId = ?2", id, user.id())
+                .withLock(LockModeType.PESSIMISTIC_WRITE).firstResult();
+        if (dose == null) throw MedicationService.error(404, "Dose not found");
+        if (dose.status == DoseStatus.PENDING)
+            throw MedicationService.error(409, "Pending doses cannot be deleted from history");
+        purgeNotificationLogs(List.of(dose.id));
+        dose.delete();
+    }
+
+    @Transactional
+    public void clearHistory(UUID medicationId) {
+        List<DoseOccurrenceEntity> doses = DoseOccurrenceEntity
+                .<DoseOccurrenceEntity>list("userId = ?1", user.id()).stream()
+                .filter(d -> d.status == DoseStatus.TAKEN || d.status == DoseStatus.SKIPPED)
+                .filter(d -> medicationId == null || d.medicationId.equals(medicationId))
+                .toList();
+        if (doses.isEmpty()) return;
+        purgeNotificationLogs(doses.stream().map(d -> d.id).toList());
+        for (DoseOccurrenceEntity dose : doses) {
+            dose.delete();
+        }
+    }
+
+    private void purgeNotificationLogs(Collection<UUID> doseIds) {
+        for (UUID doseId : doseIds) {
+            NotificationLogEntity.delete("doseId = ?1", doseId);
+        }
     }
 
     private DoseOccurrenceEntity pendingLocked(UUID id) {

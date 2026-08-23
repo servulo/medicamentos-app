@@ -4,7 +4,7 @@
 
 **Created**: 2026-08-23
 
-**Status**: Ready for planning
+**Status**: Implemented
 
 **Input**: User description: "permitir a exclusão do histórico."
 
