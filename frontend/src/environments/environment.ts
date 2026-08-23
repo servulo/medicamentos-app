@@ -1,5 +1,6 @@
 export const environment = {
-  production: false,
-  apiBaseUrl: 'http://localhost:8080/api/v1',
+  production: true,
+  // Relativo: funciona via Cloudflare Tunnel + nginx (/api → backend)
+  apiBaseUrl: '/api/v1',
   useTestAuth: true
 };

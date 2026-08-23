@@ -25,16 +25,15 @@ Internet (HTTPS)
 
 Serviços do Compose (`deploy/docker-compose.yml`):
 
-| Serviço    | Função                         | Porta no host (Compose atual) |
-|------------|--------------------------------|-------------------------------|
-| `db`       | PostgreSQL 16                  | `5433` → 5432 (**não expor**) |
-| `backend`  | API Quarkus                    | `8080`                        |
-| `frontend` | UI Angular                     | `4200`                        |
-| `proxy`    | nginx (`/` + `/api/`)          | `8088` (HTTP) e `8443` (TLS)  |
+| Serviço    | Função                         | Porta no host |
+|------------|--------------------------------|---------------|
+| `db`       | PostgreSQL 16                  | (só rede interna) |
+| `backend`  | API Quarkus                    | (só rede interna) |
+| `frontend` | UI Angular                     | (só rede interna) |
+| `proxy`    | nginx (`/` + `/api/`)          | `127.0.0.1:8088` |
 
-O serviço `proxy` só sobe com o perfil `tls`. Com Cloudflare, o TLS fica na
-Cloudflare; o nginx local continua em **HTTP** na porta **8088**. Não use
-`https://127.0.0.1:8443` — o nginx do repositório ainda não tem certificado local.
+O `proxy` sobe **sempre** (não depende mais de `--profile tls`). Com Cloudflare,
+o TLS fica na Cloudflare; o nginx local fica em **HTTP** em `127.0.0.1:8088`.
 
 ---
 
@@ -119,7 +118,7 @@ No celular ou PC remoto, `localhost` é o **aparelho do usuário**, não o
 servidor. Com Tunnel + nginx, a API deve usar o **mesmo hostname público**.
 
 Edite `frontend/src/environments/environment.ts` **antes** do `docker compose
-up --build`:
+up --build` (no repositório atual o padrão já é relativo):
 
 ```ts
 export const environment = {
@@ -179,12 +178,11 @@ Na raiz do repositório:
 
 ```bash
 cd ~/medicamentos-app
-docker compose --profile tls -f deploy/docker-compose.yml --env-file deploy/.env up --build -d
-docker compose --profile tls -f deploy/docker-compose.yml ps
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env up --build -d
+docker compose -f deploy/docker-compose.yml ps
 ```
 
-O `--profile tls` é obrigatório para criar o container `proxy`. Sem ele, o
-Tunnel não tem um único ponto de entrada (`/` + `/api/`).
+O container `proxy` deve aparecer como **Up** e escutar `127.0.0.1:8088`.
 
 Teste **somente no próprio servidor**:
 
@@ -211,7 +209,7 @@ proxy:
 Depois:
 
 ```bash
-docker compose --profile tls -f deploy/docker-compose.yml --env-file deploy/.env up -d
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d
 ```
 
 Não exponha `5433` (Postgres) para fora. Frontend `4200` e backend `8080` não
@@ -313,7 +311,7 @@ Se a UI abre mas a API falha, quase sempre a imagem do frontend ainda tem
 `apiBaseUrl` antigo. Corrija `environment.ts` e reconstrua:
 
 ```bash
-docker compose --profile tls -f deploy/docker-compose.yml --env-file deploy/.env up --build -d frontend
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env up --build -d frontend
 ```
 
 ---
@@ -323,7 +321,7 @@ docker compose --profile tls -f deploy/docker-compose.yml --env-file deploy/.env
 ```bash
 cd ~/medicamentos-app
 git pull origin 001-medication-control
-docker compose --profile tls -f deploy/docker-compose.yml --env-file deploy/.env up --build -d
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env up --build -d
 ```
 
 O Tunnel continua no ar; não é preciso recriá-lo.
@@ -332,14 +330,15 @@ Comandos úteis:
 
 ```bash
 # Logs
-docker compose --profile tls -f deploy/docker-compose.yml logs -f --tail=100
-docker compose --profile tls -f deploy/docker-compose.yml logs -f backend
+docker compose -f deploy/docker-compose.yml logs -f --tail=100
+docker compose -f deploy/docker-compose.yml logs -f backend
+docker compose -f deploy/docker-compose.yml logs -f proxy
 
 # Parar
-docker compose --profile tls -f deploy/docker-compose.yml down
+docker compose -f deploy/docker-compose.yml down
 
 # Parar e apagar o volume do Postgres (apaga dados)
-docker compose --profile tls -f deploy/docker-compose.yml down -v
+docker compose -f deploy/docker-compose.yml down -v
 ```
 
 ---
@@ -365,7 +364,8 @@ docker compose --profile tls -f deploy/docker-compose.yml down -v
 | Sintoma | Causa provável | O que fazer |
 |---------|----------------|-------------|
 | Túnel **Inactive** / **Down** | `cloudflared` parado | `sudo systemctl status cloudflared` e `journalctl -u cloudflared -n 50` |
-| `502` no hostname | nginx/Compose fora do ar, ou URL do Tunnel errada | `docker compose ... ps`; Public Hostname deve ser `http://127.0.0.1:8088` |
+| `502` no hostname | nginx/`proxy` fora do ar, ou URL do Tunnel errada | `docker compose ... ps` — `proxy` deve estar Up; Public Hostname = `http://127.0.0.1:8088` |
+| Túnel **Healthy** mas 502 | Compose subiu sem o `proxy` (comando antigo sem proxy) | `docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d` e confira `curl -sI http://127.0.0.1:8088` |
 | UI abre, “API indisponível” | `apiBaseUrl` ainda é `localhost:8080` | Passo 3 + rebuild do `frontend` |
 | CORS no browser | `CORS_ORIGINS` sem o HTTPS público | Ajuste `deploy/.env` e recrie o `backend` |
 | Clone vazio / sem `backend/` | Branch `main` em vez de `001-medication-control` | `git clone -b 001-medication-control ...` |
@@ -380,7 +380,7 @@ docker compose --profile tls -f deploy/docker-compose.yml down -v
 2. Clone a branch `001-medication-control`.
 3. Altere `apiBaseUrl` para `/api/v1`.
 4. Configure `deploy/.env` com `CORS_ORIGINS=https://app.seudominio.com`.
-5. Suba com `docker compose --profile tls ... up --build -d`.
+5. Suba com `docker compose -f deploy/docker-compose.yml --env-file deploy/.env up --build -d`.
 6. Instale o `cloudflared` e aponte o hostname para `http://127.0.0.1:8088`.
 
 Não é necessário abrir porta no roteador.

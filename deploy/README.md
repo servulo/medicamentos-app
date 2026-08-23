@@ -3,22 +3,48 @@
 Publicação no **Ubuntu Server** com acesso externo via Cloudflare Tunnel:
 [ubuntu-cloudflare-tunnel.md](./ubuntu-cloudflare-tunnel.md).
 
-## Compose
+## Compose (Ubuntu + Cloudflare)
+
+Na raiz do repositório **no Ubuntu**:
 
 ```bash
-cp deploy/.env.example deploy/.env
-# edit ADMIN_EMAIL, OIDC, VAPID as needed
-
-docker compose -f deploy/docker-compose.yml up --build -d
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env up --build -d
+docker compose -f deploy/docker-compose.yml ps
 ```
 
-- Frontend: http://localhost:4200  
-- Backend API: http://localhost:8080/api/v1  
-- Postgres (host): localhost:5433 → container 5432  
+O serviço **`proxy`** escuta em `127.0.0.1:8088` (entrada do Tunnel).
+Não é mais necessário `--profile tls`.
 
-Se a porta 5432 já estiver ocupada no Windows, o Compose usa **5433** no host.
+Teste local no servidor:
 
-Optional TLS profile: `docker compose --profile tls -f deploy/docker-compose.yml up -d`
+```bash
+curl -sI http://127.0.0.1:8088
+curl -sI http://127.0.0.1:8088/api/v1/me
+```
+
+### 502 Bad Gateway (Cloudflare)
+
+Quase sempre: proxy parado ou Tunnel apontando para URL errada.
+
+```bash
+docker compose -f deploy/docker-compose.yml ps
+curl -sI http://127.0.0.1:8088
+sudo systemctl status cloudflared
+```
+
+No painel Cloudflare, o Public Hostname deve ser **HTTP** → `http://127.0.0.1:8088`
+(não `8443`, não `4200`, não `https://...`).
+
+Detalhes: [ubuntu-cloudflare-tunnel.md](./ubuntu-cloudflare-tunnel.md).
+
+## Compose (dev Windows)
+
+Para debug local no Windows, publique portas no `docker-compose.yml` ou use:
+
+- Frontend direto: ajuste temporário de ports `4200:80`
+- API: `8080:8080`
+
+No Ubuntu + Tunnel, a UI usa `apiBaseUrl: '/api/v1'` (relativo).
 
 ## Auth modes
 
