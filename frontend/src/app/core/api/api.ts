@@ -77,6 +77,7 @@ export class ApiService {
   whitelist() { return this.http.get<WhitelistEntry[]>(`${this.base}/admin/whitelist`); }
   addWhitelist(email: string) { return this.http.post<WhitelistEntry>(`${this.base}/admin/whitelist`, { email }); }
   removeWhitelist(id: string) { return this.http.delete<void>(`${this.base}/admin/whitelist/${id}`); }
+  vapidPublicKey() { return this.http.get<{ publicKey: string }>(`${this.base}/devices/vapid`); }
   registerDevice(value: { endpoint: string; p256dh: string; auth: string; isMobile: boolean; userAgent: string }) {
     return this.http.post(`${this.base}/devices`, value);
   }

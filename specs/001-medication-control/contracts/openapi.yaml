@@ -248,6 +248,16 @@ paths:
     get:
       tags: [doses]
       summary: Listar ocorrências (acompanhamento / pendentes)
+      description: |
+        Sem status=PENDING: ordenado por scheduledAt descendente (histórico).
+
+        Com status=PENDING: somente pendentes cujo scheduledAt vigente já
+        chegou ou passou (esconde adiamento futuro). Ordenado por
+        scheduledAt ascendente (mais atrasadas primeiro).
+
+        Scheduler: não marca PENDING como SKIPPED por atraso; completa
+        horários vencidos sem ocorrência sem disparar push; push só no
+        minuto em que scheduledAt vence.
       operationId: listDoses
       security:
         - bearerAuth: []
@@ -259,6 +269,8 @@ paths:
             format: uuid
         - name: status
           in: query
+          description: |
+            PENDING = devidas (scheduledAt <= agora, fuso do servidor).
           schema:
             $ref: '#/components/schemas/DoseStatus'
         - name: from

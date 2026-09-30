@@ -16,6 +16,7 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+    restart: unless-stopped
 
   backend:
     build:
@@ -39,6 +40,7 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    restart: unless-stopped
 
   frontend:
     build:
@@ -48,6 +50,7 @@ services:
     #   - "4200:80"
     depends_on:
       - backend
+    restart: unless-stopped
 
   # Entrada única para Cloudflare Tunnel → http://127.0.0.1:8088
   proxy:

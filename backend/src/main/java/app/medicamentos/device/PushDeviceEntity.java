@@ -17,4 +17,11 @@ public class PushDeviceEntity extends PanacheEntityBase {
     @Column(name = "is_mobile", nullable = false) public boolean isMobile;
     @Column(name = "created_at", nullable = false) public OffsetDateTime createdAt;
     @Column(name = "last_seen_at", nullable = false) public OffsetDateTime lastSeenAt;
+
+    public boolean unusable() {
+        return endpoint == null
+                || endpoint.contains("local.invalid")
+                || "mock-p256dh".equals(p256dh)
+                || "mock-auth".equals(auth);
+    }
 }

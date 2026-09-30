@@ -2,6 +2,8 @@ package app.medicamentos.notify;
 
 import app.medicamentos.device.PushDeviceEntity;
 import app.medicamentos.dose.DoseOccurrenceEntity;
+import app.medicamentos.medication.MedicationEntity;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.quarkus.logging.Log;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
@@ -20,11 +22,16 @@ public class WebPushService {
     @ConfigProperty(name = "app.vapid.private-key", defaultValue = "") String privateKey;
     @ConfigProperty(name = "app.vapid.subject") String subject;
     private volatile PushService pushService;
+    private final ObjectMapper json = new ObjectMapper();
 
     @Transactional
     public void send(DoseOccurrenceEntity dose) {
         List<PushDeviceEntity> devices = PushDeviceEntity.list("userId = ?1 and isMobile = true", dose.userId);
         for (PushDeviceEntity device : devices) {
+            if (device.unusable()) {
+                remove(device);
+                continue;
+            }
             if (NotificationLogEntity.count("doseId = ?1 and deviceId = ?2 and scheduledAt = ?3",
                     dose.id, device.id, dose.scheduledAt) > 0) continue;
             NotificationLogEntity log = new NotificationLogEntity();
@@ -33,23 +40,44 @@ public class WebPushService {
             log.deviceId = device.id;
             log.scheduledAt = dose.scheduledAt;
             log.sentAt = OffsetDateTime.now();
+            boolean dropDevice = false;
             try {
                 if (!configured()) throw new IllegalStateException("VAPID keys are not configured");
                 Subscription subscription = new Subscription(device.endpoint,
                         new Subscription.Keys(device.p256dh, device.auth));
-                String payload = "{\"title\":\"Hora do medicamento\",\"doseId\":\"" + dose.id
-                        + "\",\"medicationId\":\"" + dose.medicationId + "\"}";
-                int status = service().send(new Notification(subscription, payload)).getStatusLine().getStatusCode();
+                int status = service().send(new Notification(subscription, payload(dose))).getStatusLine().getStatusCode();
                 log.success = status >= 200 && status < 300;
+                if (status == 404 || status == 410) dropDevice = true;
                 if (!log.success) log.errorDetail = "Push provider returned HTTP " + status;
             } catch (Exception e) {
                 if (e instanceof InterruptedException) Thread.currentThread().interrupt();
                 log.success = false;
                 log.errorDetail = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
             }
+            if (dropDevice) {
+                Log.warnf("Push subscription gone for dose %s/device %s: %s", dose.id, device.id, log.errorDetail);
+                remove(device);
+                continue;
+            }
             log.persist();
             if (!log.success) Log.warnf("Push failed for dose %s/device %s: %s", dose.id, device.id, log.errorDetail);
         }
+    }
+
+    private String payload(DoseOccurrenceEntity dose) throws Exception {
+        String name = "Está na hora da sua dose.";
+        MedicationEntity medication = MedicationEntity.findById(dose.medicationId);
+        if (medication != null && medication.name != null && !medication.name.isBlank()) name = medication.name;
+        return json.writeValueAsString(Map.of(
+                "title", "Hora do medicamento",
+                "body", name,
+                "doseId", dose.id.toString(),
+                "medicationId", dose.medicationId.toString()));
+    }
+
+    private void remove(PushDeviceEntity device) {
+        NotificationLogEntity.delete("deviceId", device.id);
+        device.delete();
     }
 
     private boolean configured() {

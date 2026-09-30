@@ -2,10 +2,12 @@ package app.medicamentos.device;
 
 import app.medicamentos.auth.CurrentUser;
 import app.medicamentos.medication.MedicationService;
+import app.medicamentos.notify.NotificationLogEntity;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.*;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 import java.net.*;
 import java.time.OffsetDateTime;
 import java.util.*;
@@ -15,6 +17,16 @@ import java.util.*;
 @Consumes(MediaType.APPLICATION_JSON)
 public class DeviceResource {
     @Inject CurrentUser user;
+    @ConfigProperty(name = "app.vapid.public-key", defaultValue = "") String publicKey;
+    @ConfigProperty(name = "app.vapid.private-key", defaultValue = "") String privateKey;
+
+    @GET
+    @Path("vapid")
+    public Map<String, String> vapid() {
+        if (!configured(publicKey) || !configured(privateKey))
+            throw MedicationService.error(503, "VAPID keys are not configured");
+        return Map.of("publicKey", publicKey);
+    }
 
     @GET
     public List<View> list() {
@@ -42,6 +54,12 @@ public class DeviceResource {
         d.isMobile = r.isMobile;
         d.lastSeenAt = OffsetDateTime.now();
         d.persist();
+        List<PushDeviceEntity> stale = PushDeviceEntity.list("userId", user.id());
+        for (PushDeviceEntity other : stale) {
+            if (other.id.equals(d.id) || !other.unusable()) continue;
+            NotificationLogEntity.delete("deviceId", other.id);
+            other.delete();
+        }
         Response.ResponseBuilder response = created
                 ? Response.created(URI.create(uri.getAbsolutePath() + "/" + d.id))
                 : Response.ok();
@@ -55,6 +73,10 @@ public class DeviceResource {
         if (d == null) throw MedicationService.error(404, "Device not found");
         d.delete();
         return Response.noContent().build();
+    }
+
+    private static boolean configured(String key) {
+        return key != null && !key.isBlank() && !key.equals("not-configured");
     }
 
     private static void validate(Register r) {

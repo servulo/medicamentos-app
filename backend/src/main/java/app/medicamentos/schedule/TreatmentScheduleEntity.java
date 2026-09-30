@@ -20,4 +20,5 @@ public class TreatmentScheduleEntity extends PanacheEntityBase {
     @Column(name = "quantity_per_dose", nullable = false) public int quantityPerDose;
     @Column(name = "created_at", nullable = false) public OffsetDateTime createdAt;
     @Column(name = "updated_at", nullable = false) public OffsetDateTime updatedAt;
+    @Column(name = "last_activated_at", nullable = false) public OffsetDateTime lastActivatedAt;
 }

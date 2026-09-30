@@ -17,4 +17,10 @@ class DeviceResourceTest extends ApiTestBase {
         as(email).get(API + "/devices").then().statusCode(200).body("id", hasItem(id));
         as(email).delete(API + "/devices/" + id).then().statusCode(204);
     }
+
+    @Test void vapidPublicKeyIsUnavailableUntilConfigured() {
+        String email = "vapid@example.com";
+        authorize(email);
+        as(email).get(API + "/devices/vapid").then().statusCode(503);
+    }
 }

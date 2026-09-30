@@ -10,6 +10,7 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 import java.time.*;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
+import java.util.stream.Collectors;
 
 @ApplicationScoped
 public class DoseScheduler {
@@ -22,23 +23,24 @@ public class DoseScheduler {
         ZoneId zone = ZoneId.of(timezone);
         ZonedDateTime now = ZonedDateTime.now(zone);
         OffsetDateTime instantNow = now.toOffsetDateTime();
+        OffsetDateTime nowMinute = instantNow.truncatedTo(ChronoUnit.MINUTES);
 
-        List<DoseOccurrenceEntity> expired = DoseOccurrenceEntity.list(
-                "status = ?1 and scheduledAt < ?2", DoseStatus.PENDING, instantNow.minusHours(2));
-        for (DoseOccurrenceEntity dose : expired) {
-            dose.status = DoseStatus.SKIPPED;
-            dose.resolvedAt = instantNow;
-        }
-
-        LocalDate date = now.toLocalDate();
-        int day = date.getDayOfWeek().getValue();
         for (TreatmentScheduleEntity schedule : TreatmentScheduleEntity.<TreatmentScheduleEntity>list("status", ScheduleStatus.ACTIVE)) {
-            if (!ScheduleService.days(schedule).contains(day)) continue;
-            for (String rawTime : ScheduleService.times(schedule)) {
-                LocalTime time = LocalTime.parse(rawTime);
-                OffsetDateTime target = ZonedDateTime.of(date, time, zone).toOffsetDateTime();
-                if (!target.truncatedTo(ChronoUnit.MINUTES).equals(instantNow.truncatedTo(ChronoUnit.MINUTES))) continue;
-                if (DoseOccurrenceEntity.count("scheduleId = ?1 and originalScheduledAt = ?2", schedule.id, target) == 0) {
+            OffsetDateTime from = schedule.lastActivatedAt.truncatedTo(ChronoUnit.MINUTES);
+            LocalDate fromDate = from.atZoneSameInstant(zone).toLocalDate();
+            LocalDate toDate = now.toLocalDate();
+            Set<Instant> existing = DoseOccurrenceEntity.<DoseOccurrenceEntity>list("scheduleId", schedule.id)
+                    .stream()
+                    .map(d -> d.originalScheduledAt.toInstant())
+                    .collect(Collectors.toSet());
+            for (LocalDate date = fromDate; !date.isAfter(toDate); date = date.plusDays(1)) {
+                if (!ScheduleService.days(schedule).contains(date.getDayOfWeek().getValue())) continue;
+                for (String rawTime : ScheduleService.times(schedule)) {
+                    LocalTime time = LocalTime.parse(rawTime);
+                    OffsetDateTime target = ZonedDateTime.of(date, time, zone).toOffsetDateTime()
+                            .truncatedTo(ChronoUnit.MINUTES);
+                    if (target.isBefore(from) || target.isAfter(nowMinute)) continue;
+                    if (!existing.add(target.toInstant())) continue;
                     DoseOccurrenceEntity dose = new DoseOccurrenceEntity();
                     dose.id = UUID.randomUUID();
                     dose.scheduleId = schedule.id;
@@ -56,8 +58,7 @@ public class DoseScheduler {
 
         List<DoseOccurrenceEntity> due = DoseOccurrenceEntity.list(
                 "status = ?1 and scheduledAt >= ?2 and scheduledAt < ?3",
-                DoseStatus.PENDING, instantNow.truncatedTo(ChronoUnit.MINUTES),
-                instantNow.truncatedTo(ChronoUnit.MINUTES).plusMinutes(1));
+                DoseStatus.PENDING, nowMinute, nowMinute.plusMinutes(1));
         due.forEach(push::send);
     }
 }

@@ -10,6 +10,7 @@ import jakarta.persistence.LockModeType;
 import jakarta.transaction.Transactional;
 import java.time.OffsetDateTime;
 import java.util.*;
+import java.util.stream.Stream;
 
 @ApplicationScoped
 public class DoseService {
@@ -17,11 +18,20 @@ public class DoseService {
     @Inject MedicationService medications;
 
     public List<DoseOccurrenceEntity> list(UUID medicationId, DoseStatus status, OffsetDateTime from, OffsetDateTime to) {
-        return DoseOccurrenceEntity.<DoseOccurrenceEntity>list("userId = ?1 order by scheduledAt desc", user.id()).stream()
+        OffsetDateTime now = OffsetDateTime.now();
+        Stream<DoseOccurrenceEntity> stream = DoseOccurrenceEntity
+                .<DoseOccurrenceEntity>list("userId = ?1", user.id()).stream()
                 .filter(d -> medicationId == null || d.medicationId.equals(medicationId))
                 .filter(d -> status == null || d.status == status)
                 .filter(d -> from == null || !d.scheduledAt.isBefore(from))
-                .filter(d -> to == null || !d.scheduledAt.isAfter(to)).toList();
+                .filter(d -> to == null || !d.scheduledAt.isAfter(to));
+        if (status == DoseStatus.PENDING) {
+            return stream
+                    .filter(d -> !d.scheduledAt.isAfter(now))
+                    .sorted(Comparator.comparing(d -> d.scheduledAt))
+                    .toList();
+        }
+        return stream.sorted(Comparator.comparing((DoseOccurrenceEntity d) -> d.scheduledAt).reversed()).toList();
     }
 
     @Transactional

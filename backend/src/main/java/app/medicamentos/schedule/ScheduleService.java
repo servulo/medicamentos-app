@@ -41,7 +41,7 @@ public class ScheduleService {
         s.takenCount = 0;
         s.quantityPerDose = normalizeQuantityPerDose(quantityPerDose);
         apply(s, days, times, duration, max);
-        s.createdAt = s.updatedAt = OffsetDateTime.now();
+        s.createdAt = s.updatedAt = s.lastActivatedAt = OffsetDateTime.now();
         s.persist();
         return s;
     }
@@ -81,6 +81,8 @@ public class ScheduleService {
             if (status == ScheduleStatus.ACTIVE && s.status != ScheduleStatus.ACTIVE
                     && s.durationType == DurationType.FIXED_TAKEN_DOSES && (reset == null || reset))
                 s.takenCount = 0;
+            if (status == ScheduleStatus.ACTIVE && s.status != ScheduleStatus.ACTIVE)
+                s.lastActivatedAt = OffsetDateTime.now();
             s.status = status;
         }
         s.updatedAt = OffsetDateTime.now();
@@ -115,14 +117,19 @@ public class ScheduleService {
             throw MedicationService.error(400, "maxTakenDoses must be >= takenCount");
         }
 
+        ScheduleStatus before = s.status;
         if (s.status == ScheduleStatus.PAUSED || s.status == ScheduleStatus.CANCELLED) {
             s.status = ScheduleStatus.ACTIVE;
         }
 
         recalcStatusAfterFullEdit(s);
 
-        if (recurrenceChanged(beforeDays, beforeTimes, days(s), times(s))) {
+        boolean recurrence = recurrenceChanged(beforeDays, beforeTimes, days(s), times(s));
+        if (recurrence) {
             purgePendingDoses(s.id);
+        }
+        if (recurrence || (s.status == ScheduleStatus.ACTIVE && before != ScheduleStatus.ACTIVE)) {
+            s.lastActivatedAt = OffsetDateTime.now();
         }
 
         s.updatedAt = OffsetDateTime.now();

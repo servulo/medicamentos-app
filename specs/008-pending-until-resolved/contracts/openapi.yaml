@@ -1,0 +1,85 @@
+# OpenAPI delta: doses pendentes até ação
+
+**Feature**: `008-pending-until-resolved`  
+**Base**: `specs/001-medication-control/contracts/openapi.yaml` (+ deltas 003–007)  
+**Breaking**: Comportamental em `GET /doses?status=PENDING` (filtro de
+devidas + ordem). Sem path novo. `last_activated_at` **não** entra no JSON
+de agendas.
+
+```yaml
+openapi: 3.0.3
+info:
+  title: Medicamentos API — delta 008
+  version: 1.5.0
+paths:
+  /doses:
+    get:
+      summary: Listar ocorrências
+      description: |
+        Sem status=PENDING: comportamento anterior (inclui histórico),
+        ordenado por scheduledAt descendente.
+
+        Com status=PENDING: somente pendentes cujo scheduledAt vigente já
+        chegou ou passou (esconde adiamento futuro). Ordenado por
+        scheduledAt ascendente (mais atrasadas primeiro).
+      operationId: listDoses
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/DoseStatus'
+          description: |
+            PENDING = devidas (scheduledAt <= agora, fuso do servidor).
+        - name: medicationId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: Lista conforme filtros e regras de ordem acima
+```
+
+## Behavioral notes (normative)
+
+### GET /doses?status=PENDING
+
+1. Autenticar + whitelist (global).
+2. Restringir a `userId` do caller, `status = PENDING`, `scheduledAt <= now`.
+3. Aplicar `medicationId` / `from` / `to` se enviados (`from`/`to` sobre o
+   mesmo `scheduledAt`).
+4. Ordenar `scheduledAt` crescente, desempate estável (ex. `id`).
+5. Incluir `medicationName` como hoje.
+
+### POST /doses/{id}/snooze
+
+Inalterado (10/30/60, sem limite). Efeito na lista: se o novo `scheduledAt`
+é futuro, a dose deixa de aparecer em `GET ?status=PENDING` até vencer;
+permanece `PENDING` e take/skip/snooze por id continuam válidos.
+
+### POST /doses/{id}/take | skip
+
+Inalterados. Aplicam-se a pendentes atrasadas da mesma forma que no horário.
+
+### Scheduler (não é HTTP; contrato de domínio)
+
+1. **Não** marcar PENDING como SKIPPED por atraso.
+2. Catch-up: agendas ACTIVE, slots desde `last_activated_at` até agora, sem
+   duplicar `originalScheduledAt`, **sem** push.
+3. Push somente para PENDING cujo `scheduledAt` está no minuto corrente.
+
+### Fora deste delta
+
+- Novos recursos REST.
+- Reabrir TAKEN/SKIPPED.
+- Expor `lastActivatedAt` em `Schedule`.
