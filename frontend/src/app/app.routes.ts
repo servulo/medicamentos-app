@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard, adminGuard } from './core/auth/guards';
+import { authGuard, adminGuard, testLoginGuard } from './core/auth/guards';
 import { LoginPage, BlockedPage } from './features/auth/auth-pages';
 import { LayoutComponent } from './shared/layout.component';
 import { MedicationsPage, MedicationFormPage } from './features/medications/medications.page';
@@ -10,7 +10,7 @@ import { AdherencePage } from './features/adherence/adherence.page';
 import { WhitelistPage } from './features/admin/whitelist/whitelist.page';
 
 export const routes: Routes = [
-  { path: 'login', component: LoginPage },
+  { path: 'login', component: LoginPage, canActivate: [testLoginGuard] },
   { path: 'bloqueado', component: BlockedPage },
   {
     path: '', component: LayoutComponent, canActivate: [authGuard], children: [

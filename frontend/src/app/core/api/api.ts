@@ -23,12 +23,33 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
   if (environment.useTestAuth && auth.email && !request.context.get(SKIP_AUTH)) {
     request = request.clone({ setHeaders: { 'X-Test-User-Email': auth.email } });
   }
-  // Production OIDC will clone the request with Authorization: Bearer <token>.
+  // Produção: o navegador envia o cookie do Cloudflare Access e a Cloudflare repassa o token à API.
   return next(request);
 };
 
+const ACCESS_RELOAD_KEY = 'medicamentos.access.reload';
+
+// Sessão do Cloudflare Access vencida: a Cloudflare responde com um redirect
+// para o login dela, que o navegador bloqueia numa chamada XHR (status 0).
+// Recarregar a página leva ao login do Access. No máximo uma vez a cada 30 s,
+// para não entrar em laço se a API estiver de fato fora do ar.
+function reloadForAccessLogin(): boolean {
+  try {
+    const last = Number(sessionStorage.getItem(ACCESS_RELOAD_KEY) || 0);
+    if (Date.now() - last < 30_000) return false;
+    sessionStorage.setItem(ACCESS_RELOAD_KEY, String(Date.now()));
+    window.location.reload();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export const errorInterceptor: HttpInterceptorFn = (request, next) =>
   next(request).pipe(catchError((error: HttpErrorResponse) => {
+    if (error.status === 0 && !environment.useTestAuth && reloadForAccessLogin()) {
+      return throwError(() => new Error('Sessão expirada. Recarregando…'));
+    }
     const message = error.error?.message || (error.status === 0 ? 'API indisponível.' : 'Não foi possível concluir a operação.');
     console.error(message, error);
     return throwError(() => new Error(message));

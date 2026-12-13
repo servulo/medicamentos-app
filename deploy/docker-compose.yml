@@ -28,8 +28,11 @@ services:
       DB_PASSWORD: medicamentos
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@example.com}
       APP_TIMEZONE: ${APP_TIMEZONE:-America/Sao_Paulo}
-      APP_AUTH_TEST_MODE: ${APP_AUTH_TEST_MODE:-true}
-      OIDC_ENABLED: ${OIDC_ENABLED:-false}
+      # O backend recusa (403 ACCESS_DENIED) toda rota, exceto /api/v1/q/health, sem o
+      # token que o Cloudflare Access envia no cabeçalho Cf-Access-Jwt-Assertion.
+      # Sem estas duas variáveis, o backend não sobe.
+      CF_ACCESS_TEAM_DOMAIN: ${CF_ACCESS_TEAM_DOMAIN:?defina CF_ACCESS_TEAM_DOMAIN no .env}
+      CF_ACCESS_AUD: ${CF_ACCESS_AUD:?defina CF_ACCESS_AUD no .env}
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-not-configured}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-not-configured}
       VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:admin@example.com}
