@@ -3,6 +3,7 @@ import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angula
 import { Router, RouterLink } from '@angular/router';
 import { MeService } from '../../core/api/api';
 import { AuthService } from '../../core/auth/auth.service';
+import { environment } from '../../../environments/environment';
 
 @Component({
   standalone: true,
@@ -73,7 +74,7 @@ export class LoginPage {
       },
       error: (err: Error) => {
         this.busy = false;
-        localStorage.removeItem('medicamentos.test.email');
+        this.auth.clearTestLogin();
         const msg = err?.message || 'Falha ao autenticar.';
         if (/not authorized|whitelist|não autoriz/i.test(msg)) {
           void this.router.navigateByUrl('/bloqueado');
@@ -92,8 +93,14 @@ export class LoginPage {
     <main class="auth-card">
       <h1>Acesso bloqueado</h1>
       <p>Seu e-mail não tem permissão para acessar esta área.</p>
-      <a routerLink="/login">Voltar ao login</a>
+      @if (testAuth) {
+        <a routerLink="/login">Voltar ao login</a>
+      } @else {
+        <a href="/cdn-cgi/access/logout">Sair e entrar com outro e-mail</a>
+      }
     </main>
   `
 })
-export class BlockedPage {}
+export class BlockedPage {
+  readonly testAuth = environment.useTestAuth;
+}
